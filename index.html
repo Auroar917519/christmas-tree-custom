@@ -143,6 +143,8 @@
       /* 手势模式下名字略缩并下移，与左右上角的小窗、说明条留出安全间距 */
       body:has(#camWrap.show) .words{ padding-top:calc(env(safe-area-inset-top,0px) + 5vh); }
       body:has(#camWrap.show) #dispName{ font-size:clamp(38px, 10.5vw, 60px); }
+      /* 手势模式下 MERRY CHRISTMAS 行收字距并整体左移，避开右上角预览窗下方的状态胶囊 */
+      body:has(#camWrap.show) .words .sig{ letter-spacing:.24em; text-indent:.24em; transform:translateX(-54px); }
       #gestureGuide.collapsed{ width:auto; }
       #photoFrame.zoom{ opacity:1; z-index:6; transform:translate(-50%,-50%) scale(1.16) rotate(-2deg); }
 
@@ -1029,7 +1031,9 @@
         srcIdx: 0, attemptAt: 0, sendFails: 0, watchdog: 0,
         pending: null, pendingSince: 0, applied: null, lastSeenAt: 0,
         firedFor: null, releaseSince: 0, holdUntil: 0, heartHist: [],
-        ohState: null, ohCand: null, ohCandN: 0
+        ohState: null, ohCand: null, ohCandN: 0,
+        idxState: null, heartRun: 0, pointRun: 0, modeLock: null,
+        prevTip: null, pointFxHist: []
       };
       var statusCache = "";
       function setGestureStatus(kind, text){
@@ -1091,18 +1095,32 @@
         var degI = deg(8, 6), degM = deg(12, 10), degR = deg(16, 14), degP = deg(20, 18);
         var eI = degI > 1.12, eM = degM > 1.12, eR = degR > 1.12, eP = degP > 1.12;
         var ti3 = d3(4, 8) / palm3, ti2 = d2(4, 8) / palm;    // 拇指尖↔食指尖相对距离（三维/二维双通道）
+        /* 比心↔单食指消歧（两道硬门同时满足才进候选，天然互斥）：
+           ① 食指伸直度硬门：指尖↔食指掌指关节(5)的直线距离 ÷ 食指三段骨长之和。
+              笔直伸直 ≈1、弯曲比心明显变小。>0.85 判伸直（单食指候选），<0.65 判弯曲
+              （比心候选），0.65~0.85 为死区、保持上一帧判定（G.idxState），临界不横跳。
+           ② 拇指-食指指尖距离门（以掌宽 d(5,17) 归一）：比心须 <0.35（两指尖相触/交叉），
+              单食指须 >0.55（拇指收起、远离食指）。旧判定只看指尖到腕的距离比，
+              比心时食指弯曲该比值仍常越线、伸直食指靠近拇指又会蹭中比心——正是误触发来源。 */
+        var idxBone = d3(5, 6) + d3(6, 7) + d3(7, 8);
+        var idxExt = idxBone > 0 ? d3(5, 8) / idxBone : 0;
+        if (idxExt > 0.85) G.idxState = "ext";
+        else if (idxExt < 0.65) G.idxState = "bent";
+        var palmW = d3(5, 17), tipDist = d3(4, 8);
+        var heartGate = G.idxState === "bent" && palmW > 0.01 && tipDist < palmW * 0.35;
+        var pointGate = G.idxState === "ext" && palmW > 0.01 && tipDist > palmW * 0.55;
         var ext3 = (eM ? 1 : 0) + (eR ? 1 : 0) + (eP ? 1 : 0); // 中/无名/小指伸直数
         var g = null;
         if (ti3 < 0.55 && ext3 >= 2) g = "ok";               // 拇指食指成环 + 其余三指伸直
-        /* 比心（手指心）单帧原始命中：手背朝向时拇指易被遮挡、z 深度不稳，故放宽并多路佐证——
-           ① 指尖贴近：三维 <0.45 或二维 <0.5，任一通道命中即可；
+        /* 比心（手指心）单帧原始命中：手背朝向时拇指易被遮挡、z 深度不稳，故多路佐证——
+           ① 指尖相触（硬门 heartGate）：食指弯曲（骨骼伸直度 <0.65）且拇指尖↔食指尖 <0.35 掌宽；
            ② 交叉构型辅助：拇指尖越过食指近节——拇指尖↔食指近节(6)、或拇指指间关节(3)↔食指尖足够近，
               或两指尖已非常贴近（视为交叉贴合）；
            ③ 中指伸直度低于低阈值 1.12（明确弯曲，与张手的高阈值 1.3 之间留死区）、
               无名/小指未明显伸直，并以中指伸直度与 OK 分界；
            ④ 食指未蜷进掌心：食指尖离掌心明显比握拳远，与握拳区分。
            单帧结果记为 heartRaw，最终成立与否由 onHandResults 的最近 5 帧平滑（≥3 帧）决定。 */
-        var tipsClose = ti3 < 0.45 || ti2 < 0.5;
+        var tipsClose = heartGate;   // 硬门：食指弯曲（伸直度<0.65）且两指尖相触（<0.35 掌宽）
         var cross = d3(4, 6) / palm3 < 0.62 || d3(3, 8) / palm3 < 0.68 || ti3 < 0.3 || ti2 < 0.34;
         var heartRaw = !g && tipsClose && cross
           && degM < 1.12 && degR < 1.3 && degP < 1.3
@@ -1126,8 +1144,9 @@
             if (ratio < 0.4 || (extN <= 1 && ratio < 0.5)) g = "fist";
           }
         }
-        // 单食指指向：食指伸直 + 中/无名/小指弯曲（靠中指状态与剪刀手区分）；拇指不作要求
-        var point = eI && !eM && !eR && !eP;
+        // 单食指指向：硬门（食指伸直度>0.85 且拇指尖远离食指尖>0.55 掌宽）
+        // + 中/无名/小指弯曲（靠中指状态与剪刀手区分）
+        var point = pointGate && !eM && !eR && !eP;
         return { g: g, heartRaw: heartRaw, point: point, fx: lm[8].x };
       }
       /* ---------- 新手势触发动作 ---------- */
@@ -1176,6 +1195,8 @@
           G.pending = null;
           G.heartHist.length = 0;
           G.ohCand = null; G.ohCandN = 0;
+          G.idxState = null; G.heartRun = 0; G.pointRun = 0;
+          G.modeLock = null; G.prevTip = null; G.pointFxHist.length = 0;
           releaseHandCtl();
           if (G.firedFor && now - G.lastSeenAt > 400) G.firedFor = null;
           if (now - G.lastSeenAt > 500) setGestureStatus("ready", "已就绪 · 把手放进画面");
@@ -1183,8 +1204,22 @@
         }
         G.lastSeenAt = now;
         var a = analyzeHand(lm);
+        /* 动静区分：比心是静态手势——拇指尖/食指尖逐帧位移过大（正在滑动）时本帧比心不成立，
+           避免比心过程中的晃动被读成单食指滑动；反之单食指静止伸直也不会蹭中比心
+           （还须下方滑动阈值才接管旋转）。heartRun/pointRun 为两候选的连续帧计数，
+           供状态机互斥（切换 4 帧、旋转中比心抢占 5 帧）使用。 */
+        var tipMove = 0;
+        if (G.prevTip){
+          tipMove = Math.max(
+            Math.hypot(lm[8].x - G.prevTip.x8, lm[8].y - G.prevTip.y8),
+            Math.hypot(lm[4].x - G.prevTip.x4, lm[4].y - G.prevTip.y4));
+        }
+        G.prevTip = { x8: lm[8].x, y8: lm[8].y, x4: lm[4].x, y4: lm[4].y };
+        var heartEff = a.heartRaw && tipMove < 0.035;
+        G.heartRun = heartEff ? G.heartRun + 1 : 0;
+        G.pointRun = a.point ? G.pointRun + 1 : 0;
         // 比心时间平滑：最近 5 帧中 ≥3 帧原始命中才算成立，压住单帧抖动的漏检/误检
-        G.heartHist.push(a.heartRaw ? 1 : 0);
+        G.heartHist.push(heartEff ? 1 : 0);
         if (G.heartHist.length > 5) G.heartHist.shift();
         var hHits = 0, hh;
         for (hh = 0; hh < G.heartHist.length; hh++) hHits += G.heartHist[hh];
@@ -1200,16 +1235,35 @@
             else g = G.ohState;
           } else { G.ohState = g; G.ohCand = null; G.ohCandN = 0; }
         } else { G.ohCand = null; G.ohCandN = 0; }
-        // 单食指旋转：仅食指伸直时接管，食指尖水平位置（镜像到预览视角）映射目标旋转角；
-        // 离散手势（比心/剪刀/OK）期间冻结目标角，离散优先；
-        // 食指收起 → 当前角度并入自转，无缝恢复自动旋转
+        if (g === "heart") G.modeLock = "heart";
+        /* 单食指旋转（动态手势）：食指伸直只是候选——指尖横向滑动幅度（最近 8 帧
+           食指尖 x 极差 >0.05）达标才真正接管旋转，接管后食指尖水平位置（镜像到预览
+           视角）映射目标旋转角；静止伸直不接管、不触发任何动作。
+           状态机互斥：比心锁定后切到单食指需连续 ≥4 帧候选（pointRun）；
+           旋转进行中出现比心候选连续 ≥5 帧（heartRun），先停旋转再让比心走触发流程。
+           离散手势（比心/剪刀/OK）期间冻结旋转，离散优先；
+           食指收起 → 当前角度并入自转，无缝恢复自动旋转 */
         if (g === "heart" || g === "peace" || g === "ok"){
           /* 离散手势优先：冻结旋转 */
-        } else if (a.point){
-          handCtl.present = true;
-          handCtl.target = ((1 - a.fx) - 0.5) * 2.4;
-        } else if (handCtl.present){
+          G.pointFxHist.length = 0;
+        } else if (handCtl.present && G.heartRun >= 5){
           releaseHandCtl();
+          G.modeLock = "heart";
+          G.pointFxHist.length = 0;
+        } else if (a.point){
+          G.pointFxHist.push(a.fx);
+          if (G.pointFxHist.length > 8) G.pointFxHist.shift();
+          var fxMin = Math.min.apply(null, G.pointFxHist);
+          var fxMax = Math.max.apply(null, G.pointFxHist);
+          var canPoint = G.modeLock !== "heart" || G.pointRun >= 4;
+          if (handCtl.present || (canPoint && fxMax - fxMin > 0.05)){
+            handCtl.present = true;
+            G.modeLock = "point";
+            handCtl.target = ((1 - a.fx) - 0.5) * 2.4;
+          }
+        } else {
+          if (handCtl.present) releaseHandCtl();
+          G.pointFxHist.length = 0;
         }
         // 识别到手立即反馈（图标随手势变）
         if (now >= G.holdUntil){
@@ -1218,14 +1272,15 @@
           else if (g === "heart") setGestureStatus("ready", "🫰 比心 · 爱心升起");
           else if (g === "peace") setGestureStatus("ready", "✌️ 剪刀手 · 切换配色");
           else if (g === "ok") setGestureStatus("ready", "👌 OK · 星光烟花");
-          else if (a.point) setGestureStatus("ready", "☝️ 单食指 · 左右移动旋转");
+          else if (a.point) setGestureStatus("ready", handCtl.present ? "☝️ 单食指 · 旋转中" : "☝️ 单食指 · 左右移动旋转");
           else setGestureStatus("ready", "已就绪，请做手势");
         }
         if (!g){
           G.pending = null;
         } else {
           if (G.pending !== g){ G.pending = g; G.pendingSince = now; }
-          else if (now - G.pendingSince >= 300){
+          // 比心是静态保持手势：须稳定保持 400ms 才触发（其余离散手势 300ms）
+          else if (now - G.pendingSince >= (g === "heart" ? 400 : 300)){
             if ((g === "open" || g === "fist") && G.applied !== g){
               G.applied = g;
               setScattered(g === "open", true);
@@ -1282,6 +1337,8 @@
       function stopGestureInternal(){
         G.starting = false; G.active = false; G.ready = false;
         G.pending = null; G.applied = null; G.sending = false;
+        G.heartHist.length = 0; G.idxState = null; G.heartRun = 0; G.pointRun = 0;
+        G.modeLock = null; G.prevTip = null; G.pointFxHist.length = 0;
         if (G.raf) cancelAnimationFrame(G.raf);
         if (G.watchdog){ clearInterval(G.watchdog); G.watchdog = 0; }
         if (G.hands){ try { G.hands.close(); } catch (e) {} G.hands = null; }
