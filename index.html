@@ -30,7 +30,7 @@
         font-family:"Noto Serif SC", serif;
         user-select:none; -webkit-user-select:none;
       }
-      #scene{ position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; }
+      #scene{ position:fixed; inset:0; width:100%; height:100%; height:100vh; height:100dvh; display:block; touch-action:none; }
 
       /* ---------- 文案层 ---------- */
       .words{
@@ -110,9 +110,11 @@
       body.buyer #openPanelBtn{ display:none; }
       body.buyer-photo #uploadBtn{ display:inline-flex; }
       .hint{
-        position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom,0px) + 74px); transform:translateX(-50%);
+        position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom,0px) + 86px); transform:translateX(-50%);
         z-index:5; pointer-events:none; white-space:nowrap;
-        font-size:12.5px; letter-spacing:.22em; color:rgba(253,246,236,.55);
+        font-size:12.5px; letter-spacing:.22em; text-indent:.22em; color:rgba(253,246,236,.85);
+        background:rgba(10,8,20,.48); border:1px solid rgba(255,255,255,.08);
+        padding:6px 14px; border-radius:999px;
         text-shadow:0 1px 8px rgba(0,0,0,.7); transition:opacity .8s;
       }
 
@@ -476,24 +478,48 @@
       scene.add(treeGroup);
 
       function layout(){
-        var w = window.innerWidth, h = window.innerHeight;
+        // 以实际可见视口（visualViewport）为准：手机浏览器地址栏占位时
+        // innerHeight 是含工具栏的布局高度，用它定尺寸会让画面挤在上部、底部留黑带
+        var vv = window.visualViewport;
+        var w = vv ? vv.width : window.innerWidth;
+        var h = vv ? vv.height : window.innerHeight;
         renderer.setSize(w, h, false);
+        canvas.style.width = w + "px";
+        canvas.style.height = h + "px";
         camera.aspect = w / h;
-        // 解析取景：竖直需容纳半高 5.3（树体整体下移，让树顶星星与顶部文案留出间距），
-        // 水平需容纳半宽 3.1（均含边距）
+        var wide = camera.aspect >= 1.1;
+        baseTreeY = wide ? -1.3 : -1.25;
+        var s = wide ? 0.86 : 1;
+        treeGroup.scale.setScalar(s);
         var tanHalf = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-        var distH = 5.3 / tanHalf;
+        // 树体世界纵向跨度：星星顶（局部 4.34）~ 地面光晕/树干底（局部 -4.15）
+        var topL = 4.34, botL = -4.15;
+        var M = baseTreeY + (topL + botL) / 2 * s;   // 树体中心（世界 Y）
+        var S = (topL - botL) / 2 * s;               // 树体半高
+        // 可用带：文案区下方 → 底部按钮组上方，树在这条带内居中略偏上，
+        // 星星不压文案、地面光晕落在按钮上方附近，画面铺满不留空带
+        var wordsEl = document.querySelector(".words");
+        var dockEl = document.querySelector(".dock");
+        var bandTop = (wordsEl ? wordsEl.offsetHeight : h * 0.28) + 6;
+        var bandBot = h - (dockEl ? dockEl.offsetHeight : 76) - 10;
+        var bandH = Math.max(120, bandBot - bandTop);
+        var f = bandH / h;
+        var ndcC = 1 - 2 * ((bandTop + bandBot) / 2) / h + 0.03;
+        var distBand = (S / (f * 0.99)) / tanHalf;
         var distW = 3.1 / (tanHalf * camera.aspect);
-        var dist = Math.max(distH, distW) * 1.04;
-        camera.position.set(0, 0.55, dist);
-        camera.lookAt(0, 0.1, 0);
-        baseTreeY = camera.aspect >= 1.1 ? -1.3 : -1.25;
-        treeGroup.scale.setScalar(camera.aspect >= 1.1 ? 0.86 : 1);
+        var dist = Math.max(distBand, distW) * 1.02;
+        var V = tanHalf * dist;
+        var lookY = M - ndcC * V;
+        camera.position.set(0, lookY + 0.45, dist);
+        camera.lookAt(0, lookY, 0);
         camera.updateProjectionMatrix();
       }
       window.addEventListener("resize", layout);
       if (window.visualViewport) window.visualViewport.addEventListener("resize", layout);
       window.addEventListener("orientationchange", function(){ setTimeout(layout, 250); });
+      // 标题字体（网络字体）加载完文案区高度会变，重新取景一次
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(function(){ layout(); });
+      setTimeout(layout, 1200);
 
       /* 柔光圆点纹理 */
       function dotTexture(){
@@ -1262,6 +1288,7 @@
         if (G.stream){ G.stream.getTracks().forEach(function(t){ t.stop(); }); G.stream = null; }
         $("cam").srcObject = null;
         $("camWrap").classList.remove("show");
+        layout();   // 文案区恢复原高度，重新取景
         releaseHandCtl();
         $("gestureGuide").classList.remove("show");
       }
@@ -1298,6 +1325,7 @@
           var v = $("cam"); v.srcObject = stream;
           var p = v.play(); if (p && p.catch) p.catch(function(){});
           $("camWrap").classList.add("show");
+          layout();   // 手势模式下文案区下移，重新取景避免星星压字
           setGestureStatus("loading", "识别加载中…");
           return ensureHandsGlobal();
         }).then(function(ok){
