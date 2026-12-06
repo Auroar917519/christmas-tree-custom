@@ -35,27 +35,27 @@
       /* ---------- 文案层 ---------- */
       .words{
         position:fixed; left:0; right:0; top:0; z-index:5; pointer-events:none;
-        padding:calc(env(safe-area-inset-top,0px) + 4vh) 24px 0;
+        padding:calc(env(safe-area-inset-top,0px) + 2vh) 24px 0;
         text-align:center;
       }
       .words .to{
-        font-size:13px; letter-spacing:.55em; text-indent:.55em;
-        color:var(--ink-dim); margin:0 0 10px;
+        font-size:12px; letter-spacing:.55em; text-indent:.55em;
+        color:var(--ink-dim); margin:0 0 6px;
       }
       #dispName{
         margin:0; font-family:"Ma Shan Zheng","Noto Serif SC",serif; font-weight:400;
-        font-size:clamp(50px, 14vw, 86px); line-height:1.12;
+        font-size:clamp(46px, 13vw, 80px); line-height:1.12;
         color:#fff;
         text-shadow:0 0 6px rgba(255,255,255,.85), 0 0 22px var(--accent), 0 0 55px var(--accent), 0 2px 30px rgba(0,0,0,.45);
       }
       #dispMsg{
-        margin:16px auto 0; max-width:30em;
-        font-size:clamp(16px, 4.4vw, 21px); font-weight:600; line-height:1.75; letter-spacing:.06em;
+        margin:9px auto 0; max-width:30em;
+        font-size:clamp(16px, 4.4vw, 21px); font-weight:600; line-height:1.6; letter-spacing:.06em;
         color:var(--ink);
         text-shadow:0 0 12px rgba(255,183,213,.55), 0 1px 14px rgba(0,0,0,.6);
       }
       .words .sig{
-        margin-top:14px; font-size:12px; letter-spacing:.4em; text-indent:.4em; color:var(--ink-dim);
+        margin-top:8px; font-size:12px; letter-spacing:.4em; text-indent:.4em; color:var(--ink-dim);
       }
 
       /* ---------- 照片相框 ---------- */
@@ -105,6 +105,10 @@
       .ctl svg{ width:21px; height:21px; flex:none; }
       .ctl.on{ background:rgba(255,183,213,.18); border-color:rgba(255,183,213,.55); color:#ffd9ea; }
       .ctl.make{ background:linear-gradient(135deg, rgba(255,140,190,.28), rgba(160,120,255,.28)); border-color:rgba(255,200,230,.45); font-weight:600; }
+      /* 买家模式：隐藏定制入口；照片款买家只显示独立的「上传照片」按钮 */
+      #uploadBtn{ display:none; }
+      body.buyer #openPanelBtn{ display:none; }
+      body.buyer-photo #uploadBtn{ display:inline-flex; }
       .hint{
         position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom,0px) + 74px); transform:translateX(-50%);
         z-index:5; pointer-events:none; white-space:nowrap;
@@ -135,7 +139,7 @@
       #gestureState.ready .gdot{ background:#5eeaa0; box-shadow:0 0 8px rgba(94,234,160,.85); }
       #gestureState.failed .gdot{ background:#ff7a7a; box-shadow:0 0 8px rgba(255,122,122,.8); }
       /* 手势模式下名字略缩并下移，与左右上角的小窗、说明条留出安全间距 */
-      body:has(#camWrap.show) .words{ padding-top:calc(env(safe-area-inset-top,0px) + 6vh); }
+      body:has(#camWrap.show) .words{ padding-top:calc(env(safe-area-inset-top,0px) + 5vh); }
       body:has(#camWrap.show) #dispName{ font-size:clamp(38px, 10.5vw, 60px); }
       #gestureGuide.collapsed{ width:auto; }
       #photoFrame.zoom{ opacity:1; z-index:6; transform:translate(-50%,-50%) scale(1.16) rotate(-2deg); }
@@ -212,6 +216,11 @@
       }
       .fileName{ font-size:12.5px; color:var(--ink-dim); }
       .note{ font-size:12.5px; line-height:1.7; color:var(--ink-dim); background:rgba(255,255,255,.045); border-radius:11px; padding:10px 12px; }
+      .field label.checkRow{
+        display:flex; align-items:center; gap:9px; margin-bottom:0;
+        font-size:14px; letter-spacing:.04em; color:var(--ink); cursor:pointer; min-height:32px;
+      }
+      .checkRow input[type="checkbox"]{ width:19px; height:19px; flex:none; accent-color:#ff8fbe; cursor:pointer; }
       .panelBtns{ display:flex; gap:10px; margin-top:18px; }
       .panelBtns button{
         flex:1; min-height:52px; border-radius:13px; border:none; cursor:pointer;
@@ -306,6 +315,10 @@
         </button>
       </div>
       <div class="group">
+        <button class="ctl" id="uploadBtn" title="上传一张照片">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+          <span>上传照片</span>
+        </button>
         <button class="ctl make" id="openPanelBtn">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
           <span>定制</span>
@@ -337,6 +350,9 @@
         </div>
       </div>
       <div class="field">
+        <label class="checkRow" for="inPhotoTier"><input type="checkbox" id="inPhotoTier" /> 照片款：买家打开链接后可自己上传一张照片</label>
+      </div>
+      <div class="field">
         <label>放一张照片（张开手 / 点散星光时显现）</label>
         <div class="fileRow">
           <label class="fileBtn" for="inPhoto">选择照片</label>
@@ -348,7 +364,7 @@
         <label for="paramOut">生成的参数（实时更新，长按可复制）</label>
         <input type="text" id="paramOut" readonly value="" />
       </div>
-      <p class="note">说明：上面的参数长这样—— ?name=名字&amp;msg=祝福语&amp;theme=配色，把它拼在交付链接末尾就是专属链接。交付链接是 https://auroar917519.github.io/christmas-tree-custom/ ，拼好后长这样：https://auroar917519.github.io/christmas-tree-custom/?name=名字&amp;msg=祝福语&amp;theme=配色 ，对方点开即见定制内容。如果链接末尾已经带了 ? 开头的旧参数，先把旧参数删掉再粘新的，避免两段参数打架。照片没法放进链接——带照片的版本，请把照片单独发给对方，或由卖家连同成品一起交付。</p>
+      <p class="note">说明：上面的参数长这样—— ?name=名字&amp;msg=祝福语&amp;theme=配色，把它拼在交付链接末尾就是专属链接。交付链接是 https://auroar917519.github.io/christmas-tree-custom/ ，拼好后长这样：https://auroar917519.github.io/christmas-tree-custom/?name=名字&amp;msg=祝福语&amp;theme=配色 ，对方点开即见定制内容。如果链接末尾已经带了 ? 开头的旧参数，先把旧参数删掉再粘新的，避免两段参数打架。带 name 的交付链接会自动进入买家模式：不显示「定制」按钮，对方改不了名字、祝福和配色，只能看、玩手势、听音乐。勾选「照片款」后参数会多一段 &amp;photo=1，买家打开时右下角会出现「上传照片」按钮，可以自己放一张照片（照片只留在对方手机里，不经过任何服务器）；不勾选则连照片按钮也没有。照片没法放进链接——卖家要预置照片的版本，请把照片单独发给对方，或由卖家连同成品一起交付。</p>
       <div class="panelBtns">
         <button id="copyBtn">复制定制参数</button>
         <button id="closeBtn">完成</button>
@@ -379,7 +395,7 @@
         try {
           if (document.referrer) channels.push(new URL(document.referrer).searchParams);
         } catch (e) {}
-        ["name", "msg", "theme"].forEach(function(k){
+        ["name", "msg", "theme", "photo", "edit"].forEach(function(k){
           for (var i = 0; i < channels.length; i++){
             var v = channels[i].get(k);
             if (v){ out[k] = v; break; }
@@ -392,6 +408,7 @@
         name: (qs.name || "菲菲").slice(0, 12),
         msg: (qs.msg || "愿这个冬天，爱与好运同在").slice(0, 60),
         theme: ["pink","dream","gold","green"].indexOf(qs.theme) >= 0 ? qs.theme : "pink",
+        photoTier: qs.photo === "1",
         scattered: false,      // 当前是否散开
         mix: 1,                // 1=成树 0=散开（动画值，开场从散开汇聚）
         mixTarget: 1,
@@ -399,6 +416,15 @@
         gestureOn: false,
         musicOn: false
       };
+
+      /* 买家 / 卖家模式：链接带 name 即交付链接，进入买家模式——隐藏定制入口，
+         买家只能看、玩手势、听音乐；photo=1 的照片款额外给一个独立「上传照片」按钮。
+         无 name、或带 edit=1 时是卖家模式，显示完整定制面板生成参数。 */
+      var buyerMode = !!qs.name && qs.edit !== "1";
+      if (buyerMode){
+        document.body.classList.add("buyer");
+        if (state.photoTier) document.body.classList.add("buyer-photo");
+      }
 
       var THEMES = {
         pink:  { accent:"#ffb7d5", body:["#ff8fbe","#ffb7d5","#ffd3e6","#fff0f7"], orn:["#ffffff","#ffd98a","#ff6fa5"], glow:"rgba(255,150,200,@@)" },
@@ -445,7 +471,7 @@
       scene.fog = new THREE.FogExp2(0x07060f, 0.028);
       var camera = new THREE.PerspectiveCamera(55, 1, 0.1, 100);
 
-      var baseTreeY = -0.62;
+      var baseTreeY = -1.25;
       var treeGroup = new THREE.Group();
       scene.add(treeGroup);
 
@@ -453,14 +479,15 @@
         var w = window.innerWidth, h = window.innerHeight;
         renderer.setSize(w, h, false);
         camera.aspect = w / h;
-        // 解析取景：竖直需容纳半高 4.6，水平需容纳半宽 3.1（均含边距）
+        // 解析取景：竖直需容纳半高 5.3（树体整体下移，让树顶星星与顶部文案留出间距），
+        // 水平需容纳半宽 3.1（均含边距）
         var tanHalf = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-        var distH = 4.6 / tanHalf;
+        var distH = 5.3 / tanHalf;
         var distW = 3.1 / (tanHalf * camera.aspect);
         var dist = Math.max(distH, distW) * 1.04;
         camera.position.set(0, 0.55, dist);
         camera.lookAt(0, 0.1, 0);
-        baseTreeY = camera.aspect >= 1.1 ? -0.95 : -0.62;
+        baseTreeY = camera.aspect >= 1.1 ? -1.3 : -1.25;
         treeGroup.scale.setScalar(camera.aspect >= 1.1 ? 0.86 : 1);
         camera.updateProjectionMatrix();
       }
@@ -1295,8 +1322,10 @@
       /* ================= 定制面板 ================= */
       var panel = $("panel"), scrim = $("scrim");
       function openPanel(){
+        if (buyerMode) return;   // 买家模式下定制面板永不打开
         $("inName").value = state.name;
         $("inMsg").value = state.msg;
+        $("inPhotoTier").checked = state.photoTier;
         markThemeBtn(); refreshParamOut();
         panel.classList.add("show"); scrim.classList.add("show");
       }
@@ -1317,6 +1346,13 @@
         state.theme = b.getAttribute("data-theme");
         applyThemeColors(false); markThemeBtn(); refreshParamOut();
       });
+
+      $("inPhotoTier").addEventListener("change", function(e){
+        state.photoTier = e.target.checked;
+        refreshParamOut();
+      });
+      // 买家照片款：独立上传按钮只触发照片选择，不打开定制面板
+      $("uploadBtn").addEventListener("click", function(){ $("inPhoto").click(); });
 
       $("inPhoto").addEventListener("change", function(e){
         var f = e.target.files && e.target.files[0];
@@ -1342,6 +1378,7 @@
         if (state.name) p.set("name", state.name);
         if (state.msg) p.set("msg", state.msg);
         p.set("theme", state.theme);
+        if (state.photoTier) p.set("photo", "1");
         return "?" + p.toString();
       }
       $("copyBtn").addEventListener("click", function(){
